@@ -1,0 +1,226 @@
+{
+  "info": {
+    "name": "Mini Cloud Storage API",
+    "description": "A mini cloud storage system built with Laravel 12 + MySQL. Supports file upload, deletion, storage summary, and file listing with quota enforcement, concurrency control, and deduplication.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000/api",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Files",
+      "item": [
+        {
+          "name": "Upload File - Success",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}/files",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}", "files"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_name\": \"report.pdf\",\n  \"file_size\": 10485760,\n  \"file_hash\": \"a3f1e2d4b5c6a7e8f9d0c1b2a3f4e5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Upload a file record for user 1. file_size is in bytes. file_hash must be a valid 64-character SHA-256 hex string."
+          }
+        },
+        {
+          "name": "Upload File - Duplicate Hash (Deduplication)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/2/files",
+              "host": ["{{base_url}}"],
+              "path": ["users", "2", "files"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_name\": \"report-copy.pdf\",\n  \"file_size\": 10485760,\n  \"file_hash\": \"a3f1e2d4b5c6a7e8f9d0c1b2a3f4e5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Upload the same file (same hash) as User 2. Deduplication kicks in — 0 bytes charged to User 2's quota. Message will say 'Duplicate detected'."
+          }
+        },
+        {
+          "name": "Upload File - Duplicate Name (409 Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}/files",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}", "files"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_name\": \"report.pdf\",\n  \"file_size\": 5000000,\n  \"file_hash\": \"b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Try to upload a file with the same name as an existing active file. Returns 409 Conflict."
+          }
+        },
+        {
+          "name": "Upload File - Exceeds Quota (422 Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}/files",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}", "files"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_name\": \"huge-file.zip\",\n  \"file_size\": 999999999,\n  \"file_hash\": \"c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d3\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Upload a file larger than the remaining storage (999 MB). Returns 422 with a message showing available vs requested storage."
+          }
+        },
+        {
+          "name": "Upload File - Large File (Near Limit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/3/files",
+              "host": ["{{base_url}}"],
+              "path": ["users", "3", "files"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_name\": \"backup.zip\",\n  \"file_size\": 524000000,\n  \"file_hash\": \"d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Upload a 499.8 MB file to User 3 — just under the 500 MB limit. Should succeed."
+          }
+        },
+        {
+          "name": "List User Files",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}/files",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}", "files"]
+            },
+            "description": "List all active (non-deleted) files for a user. Ordered by upload time descending."
+          }
+        },
+        {
+          "name": "Delete File - Success",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}/files/1",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}", "files", "1"]
+            },
+            "description": "Soft-delete file with ID 1 for user 1. Storage is freed from the user's quota."
+          }
+        },
+        {
+          "name": "Delete File - Not Found (404 Error)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}/files/9999",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}", "files", "9999"]
+            },
+            "description": "Try to delete a file that doesn't exist. Returns 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Storage",
+      "item": [
+        {
+          "name": "Get Storage Summary - User 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/1/storage-summary",
+              "host": ["{{base_url}}"],
+              "path": ["users", "1", "storage-summary"]
+            },
+            "description": "Get storage summary for User 1: limit, used, remaining (bytes + MB), usage percentage, file count."
+          }
+        },
+        {
+          "name": "Get Storage Summary - User 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/2/storage-summary",
+              "host": ["{{base_url}}"],
+              "path": ["users", "2", "storage-summary"]
+            },
+            "description": "Get storage summary for User 2. If User 2 uploaded a duplicate file, storage_used should be 0."
+          }
+        },
+        {
+          "name": "Get Storage Summary - User Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/9999/storage-summary",
+              "host": ["{{base_url}}"],
+              "path": ["users", "9999", "storage-summary"]
+            },
+            "description": "Request summary for a user that does not exist. Returns 404."
+          }
+        }
+      ]
+    }
+  ]
+}
